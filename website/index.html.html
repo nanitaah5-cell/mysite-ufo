@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>UFO Kutatóközpont – Élő észlelési térkép</title>
+<meta name="description" content="UFO és UAP kutatóknak: interaktív földgömb valós észlelésekkel, kontinensekkel, országhatárokkal, élő frissítéssel. NUFORC + GEIPAN adatok.">
+<meta name="author" content="Valentinyi Anita">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Oxanium:wght@500;700&family=Rajdhani:wght@600&family=Share+Tech+Mono&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+<style>
+:root{
+  --void:#02030a;--cy:#4fd1ff;--vio:#9b6bff;--gold:#e0bb62;--ag:#e9eefc;
+  --glass:rgba(8,16,42,.78);--line:rgba(79,209,255,.28);
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--void);color:var(--ag);font:15px/1.5 Bahnschrift,"Segoe UI",system-ui,sans-serif;overflow:hidden}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:40;background:repeating-linear-gradient(0deg,rgba(79,209,255,.025) 0 1px,transparent 1px 4px);mix-blend-mode:screen}
+
+button,.chip{font:inherit;cursor:pointer;border:1px solid var(--line);background:linear-gradient(135deg,#0f3a8a88,#5b2bb888);color:var(--ag);border-radius:3px;padding:.38rem .75rem;letter-spacing:.08em;font-size:.74rem;transition:.2s}
+button:hover,.chip:hover{box-shadow:0 0 16px var(--cy)}
+.chip.on{background:var(--gold);color:#111;border-color:var(--gold)}
+.glass{background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid #4fd1ff22;border-radius:6px}
+
+#app{display:grid;grid-template-rows:auto auto 1fr auto auto;height:100%;max-height:100dvh}
+
+/* ===== Felső menüsor (kutatói weboldal) ===== */
+#topnav{display:flex;align-items:center;gap:.35rem;padding:.35rem 1rem;border-bottom:1px solid #4fd1ff18;background:rgba(3,8,24,.95);z-index:25;flex-wrap:wrap;min-height:42px}
+#topnav .brand{font:700 .85rem Orbitron,sans-serif;letter-spacing:.28em;color:#fff;text-decoration:none;margin-right:.8rem;text-shadow:0 0 12px var(--cy)}
+#topnav .brand span{color:var(--gold);font-weight:500;letter-spacing:.12em;font-size:.65rem;display:block;margin-top:1px}
+#topnav a.nav{color:#b5c6f0;text-decoration:none;font-size:.72rem;letter-spacing:.1em;padding:.35rem .65rem;border-radius:3px;transition:.2s;text-transform:uppercase}
+#topnav a.nav:hover,#topnav a.nav.act{color:#fff;background:#4fd1ff22;box-shadow:0 0 12px #4fd1ff44}
+#topnav .nav-right{margin-left:auto;display:flex;gap:.3rem;align-items:center;flex-wrap:wrap}
+
+header{display:flex;align-items:center;gap:.9rem;padding:.45rem 1rem;border-bottom:1px solid var(--line);z-index:20;flex-wrap:wrap;min-height:48px;background:rgba(4,10,28,.6)}
+header .logo{font:700 .95rem Orbitron,sans-serif;letter-spacing:.28em;color:#fff;text-shadow:0 0 14px var(--cy)}
+header .sub{font-size:.66rem;color:var(--gold);letter-spacing:.12em}
+#stats{margin-left:auto;font:600 .68rem "Share Tech Mono",monospace;color:#9fb6ea;display:flex;gap:.9rem;flex-wrap:wrap;align-items:center}
+#stats b{color:#fff}
+#liveDot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4dffb0;box-shadow:0 0 8px #4dffb0;margin-right:4px;animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.35}}
+
+#mapwrap{position:relative;min-height:0;background:radial-gradient(ellipse at 50% 48%,#0a1848 0,#020618 78%)}
+#map{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+#map:active{cursor:grabbing}
+
+#tip{position:absolute;pointer-events:none;z-index:6;padding:.28rem .6rem;font-size:.72rem;background:rgba(2,8,30,.94);border:1px solid var(--line);border-radius:3px;display:none;max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+#zoom{position:absolute;right:12px;top:12px;z-index:5;display:flex;flex-direction:column;gap:6px}
+#zoom button{width:34px;height:34px;padding:0;font-size:1.05rem}
+
+#sideBtn{position:absolute;right:12px;bottom:12px;z-index:5}
+
+#barFilters{border-top:1px solid var(--line);padding:.5rem .9rem;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:rgba(4,10,28,.94);z-index:15}
+#barFilters label{font-size:.64rem;letter-spacing:.12em;color:#8fb8ee;display:block;margin-bottom:3px}
+.rlay{display:flex;flex-wrap:wrap;gap:5px}
+.rlay .chip{padding:.26rem .5rem;font-size:.66rem}
+#yr{display:flex;align-items:center;gap:8px}
+#yr input[type=range]{width:100px;accent-color:var(--cy)}
+#yr span{font:600 .68rem "Share Tech Mono",monospace;color:var(--gold);min-width:5.2rem}
+
+/* Oldalsó panel – teljesen magyar */
+#side{position:fixed;top:90px;right:0;bottom:0;width:min(370px,94vw);z-index:30;display:flex;flex-direction:column;background:rgba(4,10,28,.96);border-left:1px solid var(--line);transform:translateX(100%);transition:transform .28s;box-shadow:-8px 0 40px #000a}
+#side.open{transform:none}
+#side .sh{padding:.7rem 1rem;border-bottom:1px solid #4fd1ff18;display:flex;align-items:center;justify-content:space-between}
+#side h2{font-size:.8rem;letter-spacing:.14em;color:#fff}
+#detail{flex:1;overflow:auto;padding:1rem;font-size:.88rem}
+#detail.empty{display:grid;place-items:center;color:#6b85b5;text-align:center;padding:2rem}
+#detail h3{font-size:1.02rem;color:#fff;margin-bottom:.35rem}
+#detail .meta{display:grid;grid-template-columns:auto 1fr;gap:.22rem .65rem;margin:.55rem 0 .9rem;font-size:.82rem}
+#detail .meta dt{color:var(--gold);letter-spacing:.08em;font-size:.66rem;padding-top:.12rem}
+#detail .meta dd{margin:0;color:#dfe9ff}
+#detail .sum{color:#c8d3f2;line-height:1.65;margin:.4rem 0 .9rem}
+#detail a{color:var(--cy)}
+#list{max-height:46%;overflow:auto;border-top:1px solid #4fd1ff18;font:.72rem/1.4 "Share Tech Mono",monospace}
+#list table{width:100%;border-collapse:collapse}
+#list th{text-align:left;color:var(--gold);font-weight:400;letter-spacing:.1em;padding:.32rem .55rem;position:sticky;top:0;background:#06102a}
+#list td{padding:.28rem .55rem;border-bottom:1px solid #4fd1ff12;cursor:pointer}
+#list tr:hover td,#list tr.on td{background:#4fd1ff18}
+#list .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:middle}
+#list .new{color:#4dffb0;font-size:.62rem;letter-spacing:.08em}
+
+footer{padding:.4rem 1rem;font-size:.65rem;color:#6b85b5;border-top:1px solid #4fd1ff18;display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:space-between;background:rgba(2,6,18,.9)}
+footer a{color:var(--cy)}
+footer .copy{color:var(--gold);letter-spacing:.06em}
+
+/* Információs panelek (menüpontok) */
+.overlay{position:fixed;inset:0;z-index:50;background:rgba(2,4,16,.88);display:none;place-items:center;padding:3vw;overflow:auto}
+.overlay.on{display:grid}
+.overlay .box{max-width:820px;width:100%;padding:1.6rem 1.8rem;max-height:88vh;overflow:auto}
+.overlay .box.wide{max-width:960px}
+.overlay h2{font-size:1.15rem;letter-spacing:.12em;color:#fff;margin-bottom:.4rem}
+.overlay h3{font-size:.9rem;color:var(--cy);letter-spacing:.1em;margin:1.1rem 0 .35rem}
+.overlay p,.overlay li{color:#c8d3f2;line-height:1.7;margin:.4rem 0}
+.overlay ul{margin:.3rem 0 .8rem 1.2rem}
+.overlay .close{float:right}
+.overlay .type-card{border:1px solid #4fd1ff22;border-radius:6px;padding:.85rem 1rem;margin:.55rem 0;background:rgba(8,16,42,.55)}
+.overlay .type-card h4{color:var(--gold);font-size:.88rem;letter-spacing:.08em;margin-bottom:.25rem}
+.overlay .type-card .tag{display:inline-block;font-size:.65rem;padding:.12rem .4rem;border-radius:3px;background:#4fd1ff22;color:var(--cy);margin-right:.3rem}
+#searchBox{display:flex;flex-wrap:wrap;gap:8px;margin:1rem 0}
+#searchBox input{flex:1;min-width:160px;padding:.5rem .75rem;border:1px solid var(--line);background:#06102a;color:#fff;border-radius:4px;font:inherit}
+#searchBox select{padding:.5rem .6rem;border:1px solid var(--line);background:#06102a;color:#fff;border-radius:4px}
+#searchResults{margin-top:.8rem}
+#searchResults .hit{border-bottom:1px solid #4fd1ff18;padding:.55rem 0;cursor:pointer}
+#searchResults .hit:hover{background:#4fd1ff12}
+#searchResults .hit .d{color:var(--gold);font:600 .72rem "Share Tech Mono",monospace}
+#searchResults .hit .t{color:#fff;font-size:.88rem}
+#searchResults .hit .m{color:#8fb8ee;font-size:.75rem}
+#searchMeta{font-size:.78rem;color:#9fb6ea;margin-bottom:.4rem}
+.overlay a.linkrow{display:block;padding:.45rem 0;border-bottom:1px solid #4fd1ff12;color:var(--cy);text-decoration:none}
+.overlay a.linkrow:hover{color:#fff}
+.overlay a.linkrow span{display:block;font-size:.72rem;color:#8fb8ee}
+
+#loader{position:fixed;inset:0;z-index:100;background:var(--void);display:grid;place-items:center;text-align:center;transition:opacity .6s}
+#loader.hide{opacity:0;pointer-events:none}
+#loader b{display:block;font:700 1.45rem Orbitron,sans-serif;letter-spacing:.4em;margin-bottom:.7rem}
+#pbar{width:min(280px,70vw);height:2px;background:#13235a;margin:auto}
+#pbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cy),var(--vio),var(--gold));box-shadow:0 0 10px var(--cy);transition:width .25s}
+
+@media(max-width:700px){
+  #topnav a.nav{font-size:.64rem;padding:.3rem .45rem}
+  #side{top:100px}
+}
+@supports not selector(::-webkit-scrollbar){* {scrollbar-width:thin;scrollbar-color:#4aa3ff transparent}}
+::-webkit-scrollbar{width:7px;height:7px;background:transparent}
+::-webkit-scrollbar-thumb{background:#4aa3ff;border-radius:6px}
+</style>
+</head>
+<body>
+<div id="loader"><div><b>UFO KUTATÓKÖZPONT</b><div id="pbar"><i></i></div><p style="margin-top:.65rem;font-size:.8rem;color:#9fb6ea">Kontinensek, határok és élő jelentések betöltése…</p></div></div>
+
+<div id="app">
+  <!-- Felső menü – UFO kutatóknak -->
+  <nav id="topnav">
+    <a href="#" class="brand" id="navHome">UFO KUTATÓ<span>Valentinyi Anita · kutatási platform</span></a>
+    <a href="#terkep" class="nav act" data-sec="map">Térkép</a>
+    <a href="#kereso" class="nav" data-sec="search">Kereső</a>
+    <a href="#tipusok" class="nav" data-sec="types">Típusok &amp; fajok</a>
+    <a href="#linkek" class="nav" data-sec="links">Linkek</a>
+    <a href="#modszertan" class="nav" data-sec="method">Módszertan</a>
+    <a href="#utmutato" class="nav" data-sec="guide">Útmutató</a>
+    <a href="#rolunk" class="nav" data-sec="about">Rólunk</a>
+    <div class="nav-right">
+      <button type="button" class="chip" id="btnRefresh" title="Adatok frissítése">↻ Frissítés</button>
+    </div>
+  </nav>
+
+  <header>
+    <div>
+      <div class="logo">ÉSZLELÉSI TÉRKÉP</div>
+      <div class="sub">ÉLŐ VALÓS JELENTÉSEK · 1940–2026 · KUTATÓI ESZKÖZ</div>
+    </div>
+    <div id="stats">
+      <span title="Élő frissítés"><span id="liveDot"></span>ÉLŐ</span>
+      <span>Összes: <b id="stLoaded">0</b></span>
+      <span>Szűrt: <b id="stFilt">0</b></span>
+      <span>Látható: <b id="stVis">0</b></span>
+      <span id="stLive" style="color:var(--gold)"></span>
+    </div>
+  </header>
+
+  <div id="mapwrap">
+    <canvas id="map"></canvas>
+    <div id="tip" class="glass"></div>
+    <div id="zoom">
+      <button type="button" id="zi" title="Nagyítás">+</button>
+      <button type="button" id="zo" title="Kicsinyítés">−</button>
+      <button type="button" id="zr" title="Visszaállítás">↺</button>
+    </div>
+    <button type="button" id="sideBtn" class="chip">📋 Lista és részletek</button>
+  </div>
+
+  <div id="barFilters">
+    <div>
+      <label>ALAK SZERINT</label>
+      <div class="rlay" id="shapeFilters"></div>
+    </div>
+    <div>
+      <label>IDŐSZAK</label>
+      <div id="yr">
+        <input type="range" id="yFrom" min="1940" max="2026" value="2000">
+        <span id="yLab">2000 – 2026</span>
+        <input type="range" id="yTo" min="1940" max="2026" value="2026">
+      </div>
+    </div>
+    <div>
+      <label>RÉTEGEK</label>
+      <div class="rlay">
+        <button type="button" class="chip on" id="btnLand">Kontinensek</button>
+        <button type="button" class="chip on" id="btnBorders">Határok</button>
+        <button type="button" class="chip on" id="btnRelief">Domborzat</button>
+        <button type="button" class="chip on" id="btnForest">Erdőség</button>
+        <button type="button" class="chip on" id="btnWater">Vizek / tavak</button>
+      </div>
+    </div>
+    <div class="rlay" style="align-self:flex-end">
+      <button type="button" class="chip on" id="layNuforc">NUFORC</button>
+      <button type="button" class="chip on" id="layGeipan">GEIPAN (FR)</button>
+      <button type="button" class="chip" id="btnDensity">Sűrűség</button>
+    </div>
+  </div>
+
+  <footer>
+    <span>Adatok: <a href="https://nuforc.org/" target="_blank" rel="noopener">NUFORC</a> · <a href="https://www.cnes-geipan.fr/" target="_blank" rel="noopener">GEIPAN / CNES</a> · <a href="https://theuapatlas.com/data" target="_blank" rel="noopener">The UAP Atlas</a> · határok: Natural Earth</span>
+    <span class="copy">© Valentinyi Anita · UFO Kutatóközpont · Minden jog fenntartva</span>
+  </footer>
+</div>
+
+<aside id="side">
+  <div class="sh">
+    <h2>LEGFRISSEBB ÉSZLELÉSEK</h2>
+    <button type="button" class="chip" id="closeSide">Bezárás</button>
+  </div>
+  <div id="detail" class="empty">
+    <div>
+      <p style="font-size:1.35rem;margin-bottom:.4rem">◉</p>
+      <p>Kattints egy pontra a földgömbön,<br>vagy válassz a listából.</p>
+      <p style="margin-top:1rem;font-size:.74rem;color:#6b85b5">A pontok színét az észlelt alak határozza meg.<br>A lista mindig a legújabb jelentésekkel kezdődik.<br>Ez egy kutatási eszköz: a jelentés nem egyenlő megerősített eseménnyel.</p>
+    </div>
+  </div>
+  <div id="list">
+    <table>
+      <thead><tr><th>DÁTUM</th><th>ALAK</th><th>HELY</th></tr></thead>
+      <tbody id="listBody"></tbody>
+    </table>
+  </div>
+</aside>
+
+<!-- Menü tartalmak -->
+<div class="overlay" id="ov-method">
+  <div class="box glass">
+    <button type="button" class="chip close" data-close>Bezárás</button>
+    <h2>Módszertan</h2>
+    <p>Ez a térkép <strong>nyilvános tanújelentéseket</strong> jelenít meg, nem megerősített UFO-eseményeket. A cél a kutatói áttekintés: hol, mikor és milyen alakkal jelentettek észleléseket.</p>
+    <h3>Adatforrások</h3>
+    <ul>
+      <li><strong>NUFORC</strong> – National UFO Reporting Center: önkéntes tanújelentések, város-szintű koordinátákkal.</li>
+      <li><strong>GEIPAN / CNES</strong> – francia hivatalos UAP-vizsgálatok (A–D osztályozás).</li>
+      <li>Aggregálás: The UAP Atlas nyilvános GeoJSON és API (ténymezők: dátum, alak, koordináta, forráslink).</li>
+    </ul>
+    <h3>Korlátok</h3>
+    <ul>
+      <li>A koordináták jellemzően <strong>város-szintűek</strong>, nem pontos helyszínek.</li>
+      <li>Az USA erősen túlreprezentált a jelentési kultúra miatt.</li>
+      <li>A hullámok gyakran a médiafigyelem változásait is tükrözik.</li>
+      <li>Egy sor = egy beadott jelentés, nem bizonyított objektum.</li>
+    </ul>
+    <h3>Élő frissítés</h3>
+    <p>A 2024–2026-os időszak kb. 3 percenként újrapollolódik. Új rekordok „ÚJ” jelöléssel jelennek meg.</p>
+  </div>
+</div>
+
+<div class="overlay" id="ov-sources">
+  <div class="box glass">
+    <button type="button" class="chip close" data-close>Bezárás</button>
+    <h2>Források és hivatkozások</h2>
+    <ul>
+      <li><a href="https://nuforc.org/" target="_blank" rel="noopener">NUFORC</a> – eredeti jelentések</li>
+      <li><a href="https://www.cnes-geipan.fr/" target="_blank" rel="noopener">GEIPAN / CNES</a> – francia hivatalos esetek</li>
+      <li><a href="https://theuapatlas.com/data" target="_blank" rel="noopener">The UAP Atlas – nyílt adatok</a></li>
+      <li><a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a> – országhatárok</li>
+    </ul>
+    <p>A ténymezők (dátum, hely, alak) nem szerzői jogi tárgyak; az eredeti jelentés szövege a forrás tulajdona. Minden rekordhoz forráslink tartozik.</p>
+  </div>
+</div>
+
+<div class="overlay" id="ov-guide">
+  <div class="box glass">
+    <button type="button" class="chip close" data-close>Bezárás</button>
+    <h2>Útmutató kutatóknak</h2>
+    <h3>Térkép használata</h3>
+    <ul>
+      <li>Húzd a glóbuszt a forgatáshoz, görgővel nagyíts.</li>
+      <li>Szűrj alak és időszak szerint; kapcsold a NUFORC / GEIPAN rétegeket.</li>
+      <li>Kattints egy pontra a részletekért; a lista mindig a legfrissebbel kezdődik.</li>
+    </ul>
+    <h3>Kutatási javaslatok</h3>
+    <ul>
+      <li>Hasonlítsd össze a sűrűségmintákat a népességgel és a médiacyclusokkal.</li>
+      <li>A hivatalos (GEIPAN) eseteket külön kezeld a tanújelentésektől.</li>
+      <li>Ne tekintsd a térképet „érkezési térképnek” – ez figyelem- és jelentéstérkép.</li>
+      <li>Dokumentáld a forrást és a letöltés dátumát, ha publikálsz.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="overlay" id="ov-about">
+  <div class="box glass">
+    <button type="button" class="chip close" data-close>Bezárás</button>
+    <h2>Rólunk</h2>
+    <p>Az <strong>UFO Kutatóközpont</strong> Valentinyi Anita által fejlesztett kutatási és tájékoztató platform. Célja, hogy a nyilvános UAP/UFO jelentéseket átlátható, magyar nyelvű eszközökkel tegye elérhetővé kutatók, újságírók és érdeklődők számára.</p>
+    <p>A térkép és a kapcsolódó anyagok nem állítanak semmit az észlelések eredetéről: a hangsúly a <strong>dokumentált jelentéseken</strong>, a forrásmegjelölésen és a módszertani átláthatóságon van.</p>
+    <p style="margin-top:1.2rem;color:var(--gold)">© Valentinyi Anita · UFO Kutatóközpont · Minden jog fenntartva</p>
+  </div>
+</div>
+
+<div class="overlay" id="ov-types">
+  <div class="box glass wide">
+    <button type="button" class="chip close" data-close>Bezárás</button>
+    <h2>UFO-típusok és beszámolt „fajok”</h2>
+    <p>Az alábbi összefoglaló a <strong>nyilvános tanújelentésekben és a UFO-irodalomban</strong> leggyakrabban előforduló alakokat és a hozzájuk kötött (nem bizonyított) leírásokat mutatja. Ez <em>nem hivatalos taxonómia</em>, hanem kutatási áttekintés: a jelentések kategorizálásához és a hipotézisek összevetéséhez.</p>
+
+    <h3>Gyakori észlelt alakok (típusok)</h3>
+    <div class="type-card">
+      <h4>Korong / „repülő csészealj”</h4>
+      <span class="tag">disk</span><span class="tag">saucer</span>
+      <p>Klasszikus korong vagy lencse alak. Gyakran forgó vagy lebegő mozgással, néha kupolával. A 1940–60-as évek jelentéseinek ikonikus formája.</p>
+    </div>
+    <div class="type-card">
+      <h4>Háromszög / delta</h4>
+      <span class="tag">triangle</span><span class="tag">chevron</span>
+      <p>Nagy, csendes, gyakran fekete háromszög, saroklámpákkal. Az 1980–90-es évektől (Belgium, USA) ugrásszerűen nőtt a jelentésszám. Egyes elemzők földönkívüli, mások kísérleti katonai platform hipotézist említenek.</p>
+    </div>
+    <div class="type-card">
+      <h4>Fény / orb / gömb</h4>
+      <span class="tag">light</span><span class="tag">orb</span><span class="tag">sphere</span>
+      <p>A leggyakoribb kategória. Mozgó fények, gömbök, „gömbvillám-szerű” objektumok. Sok esetben csillag, drón, ballon vagy légköri jelenség is lehet; a szokatlan mozgású esetek kerülnek a kutatási fókuszba.</p>
+    </div>
+    <div class="type-card">
+      <h4>Szivar / henger</h4>
+      <span class="tag">cigar</span><span class="tag">cylinder</span>
+      <p>Hosszúkás, ablakos vagy ablak nélküli test. Gyakran „anyahajó” jellegű leírásokkal társítják a népi UFO-irodalomban.</p>
+    </div>
+    <div class="type-card">
+      <h4>Tűzgolyó / villanás</h4>
+      <span class="tag">fireball</span><span class="tag">flash</span>
+      <p>Gyors, fényes pályák; sok közülük meteor, űrszemét vagy rakéta-fokozat. A hosszabb ideig tartó, manőverező esetek külön figyelmet kapnak.</p>
+    </div>
+    <div class="type-card">
+      <h4>Formáció / változó alak</h4>
+      <span class="tag">formation</span><span class="tag">changing</span>
+      <p>Több objektum együtt, vagy alakot váltó test. A GEIPAN és hasonló hivatalos programok ezeket is dokumentálják, ha van megbízható tanúanyag.</p>
+    </div>
+
+    <h3>Beszámolt „fajok” / humanoid leírások (irodalmi áttekintés)</h3>
+    <p>Az alábbi kategóriák a tanúvallomások és a UFO-irodalom leggyakoribb <em>leírás-típusai</em>. Nincs tudományos bizonyíték a létezésükre; a kutatás a mintázatok és a jelentések összevetésére koncentrál.</p>
+    <div class="type-card">
+      <h4>„Grey” (szürke)</h4>
+      <p><strong>Leírás:</strong> kis termet, nagy fekete szem, szürke bőr, vékony test. A leggyakoribb modern „közeli találkozás” leírás (különösen Észak-Amerikában).</p>
+      <p><strong>Kapcsolódó állítások:</strong> abdukciós narratívák, orvosi jellegű vizsgálatok a beszámolókban.</p>
+      <p><strong>Lehetséges értelmezések a szakirodalomban:</strong> kulturális minta, álom/alvásparalízis, ritkán fizikai esemény hipotézise – egyik sem igazolt.</p>
+    </div>
+    <div class="type-card">
+      <h4>„Nordic” / magas, világos</h4>
+      <p><strong>Leírás:</strong> magas, emberi arányú, világos hajú, „barátságos” megjelenésű humanoid a klasszikus kontaktus-irodalomban.</p>
+      <p><strong>Kapcsolódó állítások:</strong> spirituális / figyelmeztető üzenetek, „figyelő” szerep.</p>
+    </div>
+    <div class="type-card">
+      <h4>Hüllőszerű / „reptilian”</h4>
+      <p><strong>Leírás:</strong> hüllő-szerű jegyek a fringe irodalomban. Erősen spekulatív, kultikus és összeesküvés-narratívákhoz kötődik; a komoly adatgyűjtő programok (NUFORC, GEIPAN) nem kezelik külön kategóriaként.</p>
+    </div>
+    <div class="type-card">
+      <h4>Egyéb humanoidok és „nem humanoid” lények</h4>
+      <p>Ritkábban: rovarszerű, robot-szerű, vagy teljesen nem humanoid formák. A jelentések földrajzilag és korszakonként változnak – ez is a kulturális hatás lehetőségére utal.</p>
+    </div>
+
+    <h3>Lehetséges célok – a hipotézisek szintjén</h3>
+    <ul>
+      <li><strong>Megfigyelés / adatgyűjtés:</strong> a leggyakoribb „semleges” hipotézis a kutatási irodalomban (ha feltételezzük a nem emberi eredetet).</li>
+      <li><strong>Kísérleti / katonai technológia:</strong> sok háromszög és csendes platform-jelentés esetén felmerül.</li>
+      <li><strong>Természeti / légköri jelenség:</strong> fények, orbok, tűzgolyók jelentős része ide sorolható.</li>
+      <li><strong>Társadalmi / pszichológiai minta:</strong> a jelentésszám gyakran követi a médiafigyelmet.</li>
+      <li><strong>Ismeretlen:</strong> a hivatalos programok (pl. GEIPAN D osztály, AARO) egy részét továbbra is megmagyarázatlannak hagyják – ez nem egyenlő „idegen űrhajóval”.</li>
+    </ul>
+    <p style="font-size:.78rem;color:#8fb8ee">Forrásjelleg: tanújelentés-kategóriák (NUFORC alakmezők), GEIPAN osztályozás, nyilvános UFO-kutatási áttekintések. A „faj” leírások nem tudományos állítások.</p>
+  </div>
+</div>
+
+<div class="overlay" id="ov-links">
+  <div class="box glass">
+    <button type="button" class="chip close" data-close>Bezárás</button>
+    <h2>Fontos UFO / UAP kutatási linkek</h2>
+    <h3>Adatbázisok és jelentési központok</h3>
+    <a class="linkrow" href="https://nuforc.org/" target="_blank" rel="noopener">NUFORC – National UFO Reporting Center<span>A legnagyobb nyilvános tanújelentés-adatbázis (USA, nemzetközi)</span></a>
+    <a class="linkrow" href="https://www.cnes-geipan.fr/" target="_blank" rel="noopener">GEIPAN / CNES<span>Francia hivatalos UAP-vizsgáló csoport</span></a>
+    <a class="linkrow" href="https://theuapatlas.com/" target="_blank" rel="noopener">The UAP Atlas<span>Térképes, nyílt UAP-adataggregátor (ezt a térképet is táplálja)</span></a>
+    <a class="linkrow" href="https://mufon.com/" target="_blank" rel="noopener">MUFON<span>Mutual UFO Network – vizsgálati hálózat</span></a>
+    <h3>Hivatalos / kormányzati</h3>
+    <a class="linkrow" href="https://www.aaro.mil/" target="_blank" rel="noopener">AARO (USA)<span>All-domain Anomaly Resolution Office</span></a>
+    <a class="linkrow" href="https://www.nasa.gov/uap" target="_blank" rel="noopener">NASA UAP<span>NASA UAP független tanulmány és anyagok</span></a>
+    <a class="linkrow" href="https://www.archives.gov/research/topics/uaps-ufos" target="_blank" rel="noopener">U.S. National Archives – UAP/UFO<span>Hivatalos dokumentumok, archívum</span></a>
+    <h3>Kutatás, archívum, elemzés</h3>
+    <a class="linkrow" href="https://www.project1947.com/" target="_blank" rel="noopener">Project 1947<span>Történelmi UFO-dokumentumok</span></a>
+    <a class="linkrow" href="https://www.nicap.org/" target="_blank" rel="noopener">NICAP<span>Történelmi vizsgálati anyagok</span></a>
+    <a class="linkrow" href="https://www.ufocasebook.com/" target="_blank" rel="noopener">UFO Casebook<span>Ismert esetek gyűjteménye</span></a>
+    <a class="linkrow" href="https://www.waterufo.net/" target="_blank" rel="noopener">Water UFO<span>Vízi / tengeri UFO-jelentések</span></a>
+    <p style="margin-top:1rem;font-size:.75rem;color:#8fb8ee">A linkek tájékoztató jellegűek. A külső oldalak tartalmáért a üzemeltetőik felelnek.</p>
+  </div>
+</div>
+
+<div class="overlay" id="ov-search">
+  <div class="box glass wide">
+    <button type="button" class="chip close" data-close>Bezárás</button>
+    <h2>Esetkereső – ország / város</h2>
+    <p>Keresés a betöltött jelentések között. Az eredmények <strong>időrendben</strong> (legújabb elöl) jelennek meg. Kattints egy sorra a térképes részletekhez.</p>
+    <div id="searchBox">
+      <input type="search" id="searchQ" placeholder="Ország vagy város (pl. Hungary, Budapest, USA, London)…" autocomplete="off">
+      <select id="searchShape">
+        <option value="">Minden alak</option>
+      </select>
+      <button type="button" class="chip" id="searchBtn">Keresés</button>
+    </div>
+    <div id="searchMeta"></div>
+    <div id="searchResults"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+const SHAPE_META = {
+  light:{c:'#7ec8ff',l:'Fény'}, triangle:{c:'#ff9f43',l:'Háromszög'},
+  disk:{c:'#c084fc',l:'Korong'}, circle:{c:'#34d399',l:'Kör'},
+  orb:{c:'#f472b6',l:'Gömb / Orb'}, sphere:{c:'#f472b6',l:'Gömb'},
+  fireball:{c:'#f87171',l:'Tűzgolyó'}, cigar:{c:'#a3e635',l:'Szivar'},
+  cylinder:{c:'#a3e635',l:'Henger'}, oval:{c:'#2dd4bf',l:'Ovális'},
+  formation:{c:'#fbbf24',l:'Formáció'}, changing:{c:'#e879f9',l:'Változó'},
+  chevron:{c:'#fb923c',l:'Chevron'}, diamond:{c:'#818cf8',l:'Gyémánt'},
+  rectangle:{c:'#67e8f9',l:'Téglalap'}, flash:{c:'#fde047',l:'Villanás'},
+  egg:{c:'#86efac',l:'Tojás'}, star:{c:'#fef08a',l:'Csillag'},
+  other:{c:'#a8a29e',l:'Egyéb'}, unknown:{c:'#94a3b8',l:'Ismeretlen'},
+  official:{c:'#fbbf24',l:'Hivatalos'}
+};
+const shapeKey = s => {
+  if (!s) return 'unknown';
+  const k = String(s).toLowerCase().trim();
+  if (SHAPE_META[k]) return k;
+  if (k.includes('tri')) return 'triangle';
+  if (k.includes('disc')||k.includes('disk')||k.includes('saucer')) return 'disk';
+  if (k.includes('ball')||k.includes('fire')) return 'fireball';
+  if (k.includes('sphere')||k.includes('orb')||k.includes('round')) return 'orb';
+  if (k.includes('light')||k.includes('glow')) return 'light';
+  if (k.includes('cigar')||k.includes('cylin')) return 'cigar';
+  return 'other';
+};
+const colorOf = (s, off) => off ? SHAPE_META.official.c : (SHAPE_META[shapeKey(s)]||SHAPE_META.unknown).c;
+const labelOf = s => (SHAPE_META[shapeKey(s)]||SHAPE_META.unknown).l;
+
+const pts = [];
+const knownIds = new Set();
+let filtered = [];
+let countries = [];
+let sel = null, hov = null;
+let Z = 1, L0 = 15, T = 18;
+let W = 0, H = 0, Rg = 0;
+let densityMode = false, showBorders = true, showLand = true;
+let showRelief = true, showForest = true, showWater = true;
+let showNuforc = true, showGeipan = true;
+let yFrom = 2000, yTo = 2026;
+const activeShapes = new Set(Object.keys(SHAPE_META).filter(k => k !== 'official'));
+let newCount = 0;
+let lakes = [];
+const translateCache = new Map();
+
+const cv = document.getElementById('map');
+const cx = cv.getContext('2d');
+const tip = document.getElementById('tip');
+const detail = document.getElementById('detail');
+const listBody = document.getElementById('listBody');
+const q = s => document.querySelector(s);
+
+const D = Math.PI / 180;
+function vec(la, lo, r = 1) {
+  const φ = la * D, λ = (lo - L0) * D;
+  const x = Math.cos(φ) * Math.sin(λ);
+  const y = Math.sin(φ);
+  const z = Math.cos(φ) * Math.cos(λ);
+  const c = Math.cos(T * D), s = Math.sin(T * D);
+  return [x * r, (y * c - z * s) * r, (y * s + z * c) * r];
+}
+function sc(v) { return [W/2 + v[0]*Rg*Z, H/2 - v[1]*Rg*Z]; }
+function vis(v) { return v[2] > -0.015; }
+
+function extractRings(geom, stepDefault) {
+  if (!geom) return [];
+  const rings = [];
+  const polys = geom.type === 'Polygon' ? [geom.coordinates] : (geom.type === 'MultiPolygon' ? geom.coordinates : []);
+  for (const poly of polys) {
+    for (const ring of poly) {
+      const simplified = [];
+      const step = ring.length > 80 ? (stepDefault || 2) : 1;
+      for (let i = 0; i < ring.length; i += step) simplified.push([ring[i][0], ring[i][1]]);
+      if (simplified.length > 2) rings.push(simplified);
+    }
+  }
+  return rings;
+}
+
+async function loadWorld() {
+  const topo = await (await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json')).json();
+  const feats = topojson.feature(topo, topo.objects.countries).features;
+  countries = feats.map(f => {
+    const name = f.properties.name || f.properties.NAME || '';
+    const rings = extractRings(f.geometry, 2);
+    return rings.length ? { name, rings } : null;
+  }).filter(Boolean);
+
+  try {
+    const lj = await (await fetch('https://cdn.jsdelivr.net/npm/@geo-maps/earth-lakes-10km/map.geo.json')).json();
+    lakes = (lj.features || []).map(f => {
+      const rings = extractRings(f.geometry, 1);
+      return rings.length ? { rings } : null;
+    }).filter(Boolean);
+  } catch (e) {
+    console.warn('lakes', e);
+    lakes = [];
+  }
+}
+
+function pushRec(rec, official) {
+  const id = rec.id || (rec.properties && rec.properties.id) || '';
+  if (id && knownIds.has(id)) return false;
+  if (id) knownIds.add(id);
+  let la, lo, p;
+  if (rec.geometry) {
+    lo = rec.geometry.coordinates[0];
+    la = rec.geometry.coordinates[1];
+    p = rec.properties || {};
+  } else {
+    la = +rec.lat; lo = +rec.lng;
+    p = rec;
+  }
+  if (!isFinite(la) || !isFinite(lo)) return false;
+  const dt = p.datetime || '';
+  const yr = parseInt(String(dt).slice(0, 4), 10) || 0;
+  const shape = p.shape || (official ? 'official' : 'unknown');
+  const city = p.city || p.location || p.name || p.town || '';
+  pts.push({
+    la, lo, yr, dt, shape, sk: shapeKey(shape), official: !!official,
+    id, summary: p.summary || '', url: p.sourceUrl || '',
+    dur: p.durationSec != null ? p.durationSec : null,
+    country: p.country || (official ? 'FRA' : ''),
+    city: String(city),
+    x: 0, y: 0, vis: false, fresh: false
+  });
+  return true;
+}
+
+const DECADES = [
+  'https://theuapatlas.com/data/sightings/2020s.geojson',
+  'https://theuapatlas.com/data/sightings/2010s.geojson',
+  'https://theuapatlas.com/data/sightings/2000s.geojson',
+  'https://theuapatlas.com/data/sightings/1990s.geojson',
+  'https://theuapatlas.com/data/sightings/pre-1990.geojson'
+];
+const GEIPAN = 'https://theuapatlas.com/data/geipan.geojson';
+
+async function loadAll() {
+  const bar = q('#pbar i');
+  const total = DECADES.length + 2;
+  let done = 0;
+  const bump = () => { done++; bar.style.width = (done/total*100)+'%'; };
+
+  await loadWorld().catch(e => console.warn('world', e));
+  bump();
+
+  await Promise.all(DECADES.map(async url => {
+    try {
+      const j = await (await fetch(url)).json();
+      (j.features || []).forEach(f => pushRec(f, false));
+    } catch (e) { console.warn(url, e); }
+    bump();
+  }));
+
+  try {
+    const j = await (await fetch(GEIPAN)).json();
+    (j.features || []).forEach(f => pushRec(f, true));
+  } catch (e) {}
+  bump();
+
+  await pollLive(true);
+  q('#stLoaded').textContent = pts.length.toLocaleString('hu-HU');
+  applyFilter();
+  q('#loader').classList.add('hide');
+  setTimeout(() => q('#loader').remove(), 650);
+}
+
+async function pollLive(silent) {
+  try {
+    const url = 'https://theuapatlas.com/api/export?format=json&from=2024&to=2026&limit=50000';
+    const j = await (await fetch(url)).json();
+    let added = 0;
+    (j.records || []).forEach(r => {
+      if (pushRec(r, false)) { added++; if (!silent) pts[pts.length-1].fresh = true; }
+    });
+    if (added && !silent) {
+      newCount += added;
+      q('#stLive').textContent = '+' + newCount + ' új';
+      q('#stLoaded').textContent = pts.length.toLocaleString('hu-HU');
+      applyFilter();
+    }
+  } catch (e) { console.warn('live', e); }
+}
+setInterval(() => pollLive(false), 180000);
+
+function applyFilter() {
+  filtered = pts.filter(p => {
+    if (p.yr && (p.yr < yFrom || p.yr > yTo)) return false;
+    if (p.official) return showGeipan;
+    if (!showNuforc) return false;
+    return activeShapes.has(p.sk);
+  });
+  filtered.sort((a, b) => {
+    if (b.fresh !== a.fresh) return (b.fresh?1:0) - (a.fresh?1:0);
+    return (b.dt || '').localeCompare(a.dt || '') || (b.yr - a.yr);
+  });
+  q('#stFilt').textContent = filtered.length.toLocaleString('hu-HU');
+  rebuildList();
+  draw();
+}
+
+function rebuildList() {
+  const sample = filtered.slice(0, 150);
+  listBody.innerHTML = sample.map(p => {
+    const col = colorOf(p.shape, p.official);
+    const dateStr = (p.dt || '').slice(0, 10) || (p.yr || '—');
+    const neu = p.fresh ? '<span class="new"> ÚJ</span>' : '';
+    return '<tr data-id="'+p.id+'"><td>'+dateStr+neu+'</td><td><i class="dot" style="background:'+col+'"></i>'+labelOf(p.shape)+'</td><td>'+(p.country||'').slice(0,14)+'</td></tr>';
+  }).join('');
+}
+
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const r = cv.parentElement.getBoundingClientRect();
+  W = r.width; H = r.height;
+  cv.width = Math.round(W * dpr);
+  cv.height = Math.round(H * dpr);
+  cv.style.width = W + 'px';
+  cv.style.height = H + 'px';
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  Rg = Math.min(W, H) * 0.44;
+  draw();
+}
+
+function pathRing(ring, rScale) {
+  let pen = false;
+  cx.beginPath();
+  for (const [lo, la] of ring) {
+    const v = vec(la, lo, rScale);
+    if (!vis(v)) { pen = false; continue; }
+    const [x, y] = sc(v);
+    pen ? cx.lineTo(x, y) : cx.moveTo(x, y);
+    pen = true;
+  }
+  return pen;
+}
+
+function drawLandAndBorders() {
+  const disk = cx.createRadialGradient(W/2 - Rg*Z*0.2, H/2 - Rg*Z*0.25, 0, W/2, H/2, Rg*Z);
+  disk.addColorStop(0, '#071a40');
+  disk.addColorStop(0.6, '#041028');
+  disk.addColorStop(1, '#020812');
+  cx.fillStyle = disk;
+  cx.beginPath();
+  cx.arc(W/2, H/2, Rg*Z, 0, Math.PI*2);
+  cx.fill();
+
+  if (showLand && countries.length) {
+    for (const c of countries) {
+      for (const ring of c.rings) {
+        if (!pathRing(ring, 1.0)) continue;
+        const midLa = ring.reduce((s, r) => s + r[1], 0) / ring.length;
+        let shade = 0.82 + Math.max(-0.18, Math.min(0.22, midLa / 90 * 0.22));
+        if (showRelief) {
+          const midLo = ring.reduce((s, r) => s + r[0], 0) / ring.length;
+          const relief = 0.12 * Math.sin(midLa * 0.11) * Math.cos(midLo * 0.07)
+                       + 0.08 * Math.sin(midLa * 0.31 + midLo * 0.17);
+          shade = Math.max(0.55, Math.min(1.15, shade + relief));
+        }
+        const r = Math.round(18 + (showRelief ? 10 * (shade - 0.7) : 0));
+        const g = Math.round(52 * shade + (showForest ? 8 : 0));
+        const b = Math.round(92 * shade);
+        cx.fillStyle = 'rgba('+r+','+g+','+b+',0.93)';
+        cx.fill();
+
+        if (showForest) {
+          const absLa = Math.abs(midLa);
+          if (absLa > 5 && absLa < 62) {
+            const forestA = absLa < 25 ? 0.22 : (absLa < 45 ? 0.28 : 0.16);
+            cx.fillStyle = 'rgba(28,'+Math.round(90 + 40*shade)+',42,'+forestA+')';
+            cx.fill();
+          }
+        }
+      }
+    }
+  }
+
+  if (showWater && lakes.length) {
+    for (const lake of lakes) {
+      for (const ring of lake.rings) {
+        if (!pathRing(ring, 1.002)) continue;
+        cx.fillStyle = 'rgba(40,120,200,0.72)';
+        cx.fill();
+        cx.strokeStyle = 'rgba(100,180,255,0.35)';
+        cx.lineWidth = 0.6;
+        cx.stroke();
+      }
+    }
+  }
+
+  if (showBorders && countries.length) {
+    cx.strokeStyle = 'rgba(170,220,255,0.55)';
+    cx.lineWidth = 0.7;
+    for (const c of countries) {
+      for (const ring of c.rings) {
+        if (pathRing(ring, 1.001)) cx.stroke();
+      }
+    }
+  }
+
+  cx.strokeStyle = 'rgba(79,209,255,.4)';
+  cx.lineWidth = 1.6;
+  cx.beginPath();
+  cx.arc(W/2, H/2, Rg*Z, 0, Math.PI*2);
+  cx.stroke();
+
+  const atmo = cx.createRadialGradient(W/2, H/2, Rg*Z*0.96, W/2, H/2, Rg*Z*1.06);
+  atmo.addColorStop(0, 'rgba(79,209,255,0)');
+  atmo.addColorStop(1, 'rgba(79,209,255,.1)');
+  cx.fillStyle = atmo;
+  cx.beginPath();
+  cx.arc(W/2, H/2, Rg*Z*1.06, 0, Math.PI*2);
+  cx.fill();
+}
+
+function draw() {
+  cx.clearRect(0, 0, W, H);
+  drawLandAndBorders();
+
+  let visCount = 0;
+  const maxDraw = densityMode ? 6000 : 12000;
+  const step = filtered.length > maxDraw ? Math.ceil(filtered.length / maxDraw) : 1;
+  const drawList = [];
+
+  for (let i = 0; i < filtered.length; i += step) {
+    const p = filtered[i];
+    const v = vec(p.la, p.lo, 1.004);
+    p.vis = vis(v);
+    if (!p.vis) continue;
+    const [x, y] = sc(v);
+    p.x = x; p.y = y;
+    drawList.push({ p, z: v[2] });
+    visCount++;
+  }
+  drawList.sort((a, b) => a.z - b.z);
+
+  for (const { p, z } of drawList) {
+    const col = colorOf(p.shape, p.official);
+    const r = (p === sel || p === hov) ? 5.5 : (p.fresh ? 4 : (p.official ? 3.2 : 2.15));
+    const a = Math.min(1, 0.3 + z * 0.95);
+    cx.globalAlpha = a;
+    cx.fillStyle = col;
+    cx.beginPath();
+    cx.arc(p.x, p.y, r, 0, Math.PI*2);
+    cx.fill();
+    if (p === sel || p === hov || p.fresh) {
+      cx.strokeStyle = p.fresh ? '#4dffb0' : '#fff';
+      cx.lineWidth = 1.3;
+      cx.stroke();
+    }
+  }
+  cx.globalAlpha = 1;
+  q('#stVis').textContent = visCount.toLocaleString('hu-HU');
+}
+
+function hit(mx, my) {
+  let best = null, bd = 11;
+  for (const p of filtered) {
+    if (!p.vis) continue;
+    const d = Math.hypot(p.x - mx, p.y - my);
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+
+async function translateToHu(text) {
+  if (!text || !text.trim()) return '';
+  const key = text.slice(0, 400);
+  if (translateCache.has(key)) return translateCache.get(key);
+  try {
+    const q = encodeURIComponent(text.slice(0, 450));
+    const url = 'https://api.mymemory.translated.net/get?q=' + q + '&langpair=en|hu';
+    const j = await (await fetch(url)).json();
+    let out = (j && j.responseData && j.responseData.translatedText) || '';
+    if (!out || out.toLowerCase() === text.slice(0, out.length).toLowerCase()) out = '';
+    translateCache.set(key, out);
+    return out;
+  } catch (e) {
+    console.warn('fordítás', e);
+    return '';
+  }
+}
+
+async function showDetail(p) {
+  sel = p;
+  detail.classList.remove('empty');
+  const col = colorOf(p.shape, p.official);
+  const dur = p.dur != null ? (p.dur < 60 ? p.dur + ' másodperc' : Math.round(p.dur/60) + ' perc') : 'nincs adat';
+  const dateStr = (p.dt || '').slice(0, 16).replace('T', ' ') || (p.yr || 'ismeretlen');
+  const countryMap = {USA:'Egyesült Államok',GBR:'Egyesült Királyság',CAN:'Kanada',AUS:'Ausztrália',FRA:'Franciaország',DEU:'Németország',RUS:'Oroszország',ITA:'Olaszország',ESP:'Spanyolország',BRA:'Brazília',MEX:'Mexikó',JPN:'Japán',CHN:'Kína',IND:'India',HUN:'Magyarország',AUT:'Ausztria',ROU:'Románia',POL:'Lengyelország',UKR:'Ukrajna',SWE:'Svédország',NOR:'Norvégia',FIN:'Finnország',NLD:'Hollandia',BEL:'Belgium',CHE:'Svájc',PRT:'Portugália',GRC:'Görögország',TUR:'Törökország',ISR:'Izrael',ZAF:'Dél-Afrika',NZL:'Új-Zéland',IRL:'Írország',DNK:'Dánia',CZE:'Csehország',SVK:'Szlovákia',HRV:'Horvátország',SRB:'Szerbia',BGR:'Bulgária',ARG:'Argentína',CHL:'Chile',COL:'Kolumbia',PER:'Peru'};
+  const countryLabel = countryMap[p.country] || p.country || 'nem megadott';
+  const sumRaw = p.summary ? String(p.summary) : '';
+  const sumEsc = sumRaw.replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+  detail.innerHTML =
+    '<h3 style="border-left:3px solid '+col+';padding-left:.55rem">'+labelOf(p.shape)+(p.official?' · Hivatalos eset':'')+(p.fresh?' · Új jelentés':'')+'</h3>'+
+    '<dl class="meta">'+
+    '<dt>DÁTUM</dt><dd>'+dateStr+'</dd>'+
+    '<dt>ALAK</dt><dd>'+(p.shape ? labelOf(p.shape)+' <span style="color:#8fb8ee;font-size:.78em">('+p.shape+')</span>' : 'nem megadott')+'</dd>'+
+    '<dt>ORSZÁG</dt><dd>'+countryLabel+(p.country && countryMap[p.country] ? ' <span style="color:#8fb8ee;font-size:.78em">('+p.country+')</span>' : '')+'</dd>'+
+    '<dt>IDŐTARTAM</dt><dd>'+dur+'</dd>'+
+    '<dt>KOORDINÁTA</dt><dd>'+p.la.toFixed(2)+'°, '+p.lo.toFixed(2)+'° <span style="color:#8fb8ee;font-size:.78em">(város-szintű)</span></dd>'+
+    '<dt>FORRÁS</dt><dd>'+(p.official?'GEIPAN / CNES (hivatalos vizsgálat)':'NUFORC (tanújelentés)')+'</dd>'+
+    '</dl>'+
+    (sumEsc
+      ? '<p class="sum" id="sumHu"><strong>Magyar fordítás:</strong><br><span style="color:#9fb6ea">Fordítás folyamatban…</span></p><p class="sum" style="opacity:.75;font-size:.8rem"><strong>Eredeti (angol):</strong><br>'+sumEsc+'</p>'
+      : '<p class="sum" style="color:#6b85b5">Ehhez a rekordhoz nincs rövid leírás a nyilvános adatban.</p>')+
+    (p.url ? '<p style="margin-top:.7rem"><a href="'+p.url+'" target="_blank" rel="noopener">Eredeti jelentés megnyitása →</a></p>' : '')+
+    '<p style="margin-top:1.1rem;font-size:.72rem;color:#6b85b5;border-top:1px solid #4fd1ff22;padding-top:.7rem">Megjegyzés: ez egy beadott jelentés, nem megerősített esemény. A koordináták jellemzően város-szintűek.</p>';
+
+  [...listBody.querySelectorAll('tr')].forEach(tr => tr.classList.toggle('on', tr.dataset.id === p.id));
+  q('#side').classList.add('open');
+  draw();
+
+  if (sumRaw) {
+    const hu = await translateToHu(sumRaw);
+    const el = document.getElementById('sumHu');
+    if (el && sel === p) {
+      if (hu) {
+        el.innerHTML = '<strong>Magyar fordítás:</strong><br>'+hu.replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      } else {
+        el.innerHTML = '<strong>Magyar fordítás:</strong><br><span style="color:#fbbf24">A fordítás most nem érhető el. Az eredeti angol szöveg alább látható.</span>';
+      }
+    }
+  }
+}
+
+let dragging = false, lx = 0, ly = 0;
+cv.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; ly = e.clientY; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointerup', e => {
+  if (!dragging) return;
+  dragging = false;
+  if (Math.hypot(e.clientX - lx, e.clientY - ly) < 6) {
+    const rect = cv.getBoundingClientRect();
+    const p = hit(e.clientX - rect.left, e.clientY - rect.top);
+    if (p) showDetail(p);
+  }
+});
+cv.addEventListener('pointermove', e => {
+  const rect = cv.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  if (dragging) {
+    L0 = ((L0 - (e.clientX - lx) * 0.28 / Z) % 360 + 540) % 360 - 180;
+    T = Math.max(-78, Math.min(78, T + (e.clientY - ly) * 0.22 / Z));
+    lx = e.clientX; ly = e.clientY;
+    draw(); tip.style.display = 'none'; return;
+  }
+  const p = hit(mx, my);
+  hov = p;
+  if (p) {
+    tip.style.display = 'block';
+    tip.style.left = Math.min(mx + 12, W - 220) + 'px';
+    tip.style.top = (my + 12) + 'px';
+    tip.textContent = ((p.dt||'').slice(0,10)||p.yr)+' · '+labelOf(p.shape)+' · '+(p.country||'');
+    draw();
+  } else if (tip.style.display !== 'none') { tip.style.display = 'none'; draw(); }
+});
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  Z = Math.max(0.65, Math.min(9, Z * (e.deltaY < 0 ? 1.13 : 0.89)));
+  draw();
+}, { passive: false });
+
+q('#zi').onclick = () => { Z = Math.min(9, Z * 1.25); draw(); };
+q('#zo').onclick = () => { Z = Math.max(0.65, Z * 0.8); draw(); };
+q('#zr').onclick = () => { Z = 1; L0 = 15; T = 18; draw(); };
+
+const shapeFilters = q('#shapeFilters');
+['light','triangle','disk','circle','orb','fireball','cigar','formation','changing','other','unknown'].forEach(sk => {
+  const m = SHAPE_META[sk];
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'chip on';
+  b.innerHTML = '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:'+m.c+';margin-right:4px;vertical-align:middle"></span>'+m.l;
+  b.onclick = () => {
+    if (activeShapes.has(sk)) activeShapes.delete(sk); else activeShapes.add(sk);
+    b.classList.toggle('on', activeShapes.has(sk));
+    applyFilter();
+  };
+  shapeFilters.appendChild(b);
+});
+
+q('#layNuforc').onclick = function(){ showNuforc=!showNuforc; this.classList.toggle('on',showNuforc); applyFilter(); };
+q('#layGeipan').onclick = function(){ showGeipan=!showGeipan; this.classList.toggle('on',showGeipan); applyFilter(); };
+q('#btnDensity').onclick = function(){ densityMode=!densityMode; this.classList.toggle('on',densityMode); draw(); };
+q('#btnBorders').onclick = function(){ showBorders=!showBorders; this.classList.toggle('on',showBorders); draw(); };
+q('#btnLand').onclick = function(){ showLand=!showLand; this.classList.toggle('on',showLand); draw(); };
+q('#btnRelief').onclick = function(){ showRelief=!showRelief; this.classList.toggle('on',showRelief); draw(); };
+q('#btnForest').onclick = function(){ showForest=!showForest; this.classList.toggle('on',showForest); draw(); };
+q('#btnWater').onclick = function(){ showWater=!showWater; this.classList.toggle('on',showWater); draw(); };
+q('#btnRefresh').onclick = () => { pollLive(false); };
+
+function syncYear() {
+  yFrom = +q('#yFrom').value; yTo = +q('#yTo').value;
+  if (yFrom > yTo) { const t=yFrom; yFrom=yTo; yTo=t; }
+  q('#yLab').textContent = yFrom + ' – ' + yTo;
+  applyFilter();
+}
+q('#yFrom').oninput = syncYear;
+q('#yTo').oninput = syncYear;
+
+listBody.addEventListener('click', e => {
+  const tr = e.target.closest('tr');
+  if (!tr) return;
+  const p = pts.find(x => x.id === tr.dataset.id);
+  if (p) {
+    showDetail(p);
+    L0 = p.lo;
+    T = Math.max(-55, Math.min(55, p.la * 0.55));
+    draw();
+  }
+});
+
+q('#sideBtn').onclick = () => q('#side').classList.toggle('open');
+q('#closeSide').onclick = () => q('#side').classList.remove('open');
+
+/* Menü */
+const ovMap = { method:'ov-method', sources:'ov-sources', guide:'ov-guide', about:'ov-about', types:'ov-types', links:'ov-links', search:'ov-search' };
+document.querySelectorAll('#topnav a.nav').forEach(a => {
+  a.addEventListener('click', e => {
+    e.preventDefault();
+    document.querySelectorAll('#topnav a.nav').forEach(x => x.classList.remove('act'));
+    a.classList.add('act');
+    const sec = a.dataset.sec;
+    document.querySelectorAll('.overlay').forEach(o => o.classList.remove('on'));
+    if (sec === 'map') return;
+    const id = ovMap[sec];
+    if (id) {
+      q('#'+id).classList.add('on');
+      if (sec === 'search') initSearchUI();
+    }
+  });
+});
+document.querySelectorAll('[data-close]').forEach(b => {
+  b.onclick = () => {
+    b.closest('.overlay').classList.remove('on');
+    document.querySelectorAll('#topnav a.nav').forEach(x => x.classList.toggle('act', x.dataset.sec==='map'));
+  };
+});
+q('#navHome').onclick = e => {
+  e.preventDefault();
+  document.querySelectorAll('.overlay').forEach(o => o.classList.remove('on'));
+  document.querySelectorAll('#topnav a.nav').forEach(x => x.classList.toggle('act', x.dataset.sec==='map'));
+};
+
+const countryNamesHu = {USA:'Egyesült Államok',GBR:'Egyesült Királyság',CAN:'Kanada',AUS:'Ausztrália',FRA:'Franciaország',DEU:'Németország',RUS:'Oroszország',ITA:'Olaszország',ESP:'Spanyolország',BRA:'Brazília',MEX:'Mexikó',JPN:'Japán',CHN:'Kína',IND:'India',HUN:'Magyarország',AUT:'Ausztria',ROU:'Románia',POL:'Lengyelország',UKR:'Ukrajna',SWE:'Svédország',NOR:'Norvégia',FIN:'Finnország',NLD:'Hollandia',BEL:'Belgium',CHE:'Svájc',PRT:'Portugália',GRC:'Görögország',TUR:'Törökország',ISR:'Izrael',ZAF:'Dél-Afrika',NZL:'Új-Zéland',IRL:'Írország',DNK:'Dánia',CZE:'Csehország',SVK:'Szlovákia',HRV:'Horvátország',SRB:'Szerbia',BGR:'Bulgária',ARG:'Argentína',CHL:'Chile',COL:'Kolumbia',PER:'Peru',HUN:'Magyarország'};
+const countryAliases = {
+  'magyarország':'HUN','hungary':'HUN','hu':'HUN','budapest':'HUN',
+  'usa':'USA','us':'USA','united states':'USA','amerika':'USA','egyesült államok':'USA',
+  'uk':'GBR','england':'GBR','britain':'GBR','egyesült királyság':'GBR','london':'GBR',
+  'france':'FRA','franciaország':'FRA','paris':'FRA','deutschland':'DEU','germany':'DEU','németország':'DEU',
+  'russia':'RUS','oroszország':'RUS','canada':'CAN','kanada':'CAN','australia':'AUS','ausztrália':'AUS',
+  'italy':'ITA','olaszország':'ITA','spain':'ESP','spanyolország':'ESP','brazil':'BRA','brazília':'BRA',
+  'mexico':'MEX','mexikó':'MEX','japan':'JPN','japán':'JPN','china':'CHN','kína':'CHN',
+  'austria':'AUT','ausztria':'AUT','romania':'ROU','románia':'ROU','poland':'POL','lengyelország':'POL',
+  'ukraine':'UKR','ukrajna':'UKR','sweden':'SWE','svédország':'SWE','slovakia':'SVK','szlovákia':'SVK'
+};
+
+function initSearchUI() {
+  const sel = q('#searchShape');
+  if (sel && sel.options.length <= 1) {
+    Object.keys(SHAPE_META).filter(k => k !== 'official').forEach(sk => {
+      const o = document.createElement('option');
+      o.value = sk; o.textContent = SHAPE_META[sk].l;
+      sel.appendChild(o);
+    });
+  }
+}
+
+function runSearch() {
+  const raw = (q('#searchQ').value || '').trim();
+  const shapeF = q('#searchShape').value;
+  const meta = q('#searchMeta');
+  const box = q('#searchResults');
+  if (!raw && !shapeF) {
+    meta.textContent = 'Írj be országot vagy várost, vagy válassz alakot.';
+    box.innerHTML = '';
+    return;
+  }
+  const qLow = raw.toLowerCase();
+  const codeHint = countryAliases[qLow] || null;
+  let hits = pts.filter(p => {
+    if (shapeF && p.sk !== shapeF) return false;
+    if (!raw) return true;
+    if (codeHint && p.country === codeHint) return true;
+    if (p.country && p.country.toLowerCase() === qLow) return true;
+    if (p.country && (countryNamesHu[p.country]||'').toLowerCase().includes(qLow)) return true;
+    if (p.city && p.city.toLowerCase().includes(qLow)) return true;
+    if (p.summary && p.summary.toLowerCase().includes(qLow)) return true;
+    if (p.country && p.country.toLowerCase().includes(qLow)) return true;
+    return false;
+  });
+  hits.sort((a,b) => (b.dt||'').localeCompare(a.dt||'') || (b.yr - a.yr));
+  const maxShow = 300;
+  meta.textContent = hits.length
+    ? hits.length + ' találat' + (hits.length > maxShow ? ' (első '+maxShow+' megjelenítve)' : '') + ' · legújabb elöl'
+    : 'Nincs találat erre a keresésre.';
+  box.innerHTML = hits.slice(0, maxShow).map(p => {
+    const col = colorOf(p.shape, p.official);
+    const dateStr = (p.dt||'').slice(0,10) || p.yr || '—';
+    const place = [p.city, countryNamesHu[p.country]||p.country].filter(Boolean).join(', ') || 'hely ismeretlen';
+    return '<div class="hit" data-id="'+p.id+'"><div class="d">'+dateStr+'</div><div class="t"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+col+';margin-right:6px"></span>'+labelOf(p.shape)+(p.official?' · hivatalos':'')+'</div><div class="m">'+place+'</div></div>';
+  }).join('');
+}
+
+q('#searchBtn').onclick = runSearch;
+q('#searchQ').addEventListener('keydown', e => { if (e.key === 'Enter') runSearch(); });
+q('#searchResults').addEventListener('click', e => {
+  const hit = e.target.closest('.hit');
+  if (!hit) return;
+  const p = pts.find(x => x.id === hit.dataset.id);
+  if (!p) return;
+  document.querySelectorAll('.overlay').forEach(o => o.classList.remove('on'));
+  document.querySelectorAll('#topnav a.nav').forEach(x => x.classList.toggle('act', x.dataset.sec==='map'));
+  L0 = p.lo;
+  T = Math.max(-55, Math.min(55, p.la * 0.55));
+  showDetail(p);
+  draw();
+});
+
+window.addEventListener('resize', resize);
+resize();
+loadAll();
+})();
+</script>
+</body>
+</html>
